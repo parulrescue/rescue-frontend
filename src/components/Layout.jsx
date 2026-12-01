@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../store/authStore";
 import { logout as logoutApi } from "../api/auth";
+import { useLogo, fallbackToDefaultLogo } from "../hooks/useLogo";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -28,6 +29,7 @@ export default function Layout() {
   const { user, logout } = useAuthStore();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const logo = useLogo();
 
   const handleLogout = async () => {
     try { await logoutApi(); } catch { }
@@ -48,7 +50,7 @@ export default function Layout() {
           }`}
       >
         <div className={`p-6 flex items-center gap-3 border-b justify-center border-slate-100  ${isSidebarOpen ? "p-2" : "py-2 p-0"}`}>
-          <img src="/logo.jpg" alt="Logo" className={` rounded-xl object-cover flex-shrink-0 ${isSidebarOpen ? "w-24 h-24" : "w-14 h-14"}`} />
+          <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className={` rounded-xl object-cover flex-shrink-0 ${isSidebarOpen ? "w-24 h-24" : "w-14 h-14"}`} />
           {/* {isSidebarOpen && (
             <span className="font-bold text-xl tracking-tight">AnimalRescue</span>
           )} */}
@@ -97,7 +99,7 @@ export default function Layout() {
           <aside className="fixed top-0 left-0 bottom-0 w-72 bg-white z-50 md:hidden flex flex-col shadow-2xl">
             <div className="p-6 flex items-center justify-between border-b border-slate-100">
               <div className="flex items-center gap-3">
-                <img src="/logo.jpg" alt="Logo" className="w-24 h-24 rounded-xl object-cover" />
+                <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className="w-24 h-24 rounded-xl object-cover" />
                 <span className="font-bold text-xl tracking-tight">AnimalRescue</span>
               </div>
               <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 text-slate-400 hover:text-slate-900">
@@ -152,12 +154,14 @@ export default function Layout() {
               <span className="text-sm font-medium text-slate-900">{user?.full_name || "User"}</span>
               <span className="text-xs text-slate-500">{user?.email}</span>
             </div>
-            <div className="w-10 h-10 rounded-full bg-amber-100 border-2 border-white shadow-sm flex items-center justify-center text-amber-700 font-bold overflow-hidden">
-              {user?.profile_pic ? (
-                <img src={user.profile_pic} alt="" className="w-full h-full object-cover" />
-              ) : (
-                user?.full_name?.[0]?.toUpperCase() || "U"
-              )}
+            <div className="w-10 h-10 rounded-full bg-amber-100 border-2 border-white shadow-sm overflow-hidden flex-shrink-0">
+              {/* User's own photo if they uploaded one, otherwise the site logo */}
+              <img
+                src={user?.profile_pic || logo}
+                onError={fallbackToDefaultLogo}
+                alt="Profile"
+                className="w-full h-full object-cover"
+              />
             </div>
           </div>
         </header>
