@@ -12,6 +12,7 @@ import RescueCreate from "./pages/RescueCreate";
 import RescueDetail from "./pages/RescueDetail";
 import Profile from "./pages/Profile";
 import Sessions from "./pages/Sessions";
+import { Toaster } from "./components/ui";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      <Toaster />
     </QueryClientProvider>
   );
 }

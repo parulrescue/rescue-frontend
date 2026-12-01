@@ -1,211 +1,201 @@
 import { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarDays, Clock, FileText, Image as ImageIcon, PawPrint, Pencil, Phone, Route, Users } from "lucide-react";
 import { getRescue, updateRescueDate } from "../api/rescue";
-import { ArrowLeft, MapPin, User, Image, Video, Users, Clock, Play, Pencil, Check, X } from "lucide-react";
+import { RescueStatusBadge } from "../components/RescueStatus";
+import {
+  Avatar,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  DatePicker,
+  DetailItem,
+  EmptyState,
+  LoadingState,
+  MediaThumb,
+  MediaViewer,
+  PageHeader,
+  toast,
+} from "../components/ui";
+import { asArray, formatDateTime, getErrorMessage, toDatetimeLocal } from "../lib/format";
 
-const statusColors = {
-  pending: "bg-amber-50 text-amber-700 border-amber-200",
-  in_progress: "bg-blue-50 text-blue-700 border-blue-200",
-  completed: "bg-green-50 text-green-700 border-green-200",
-  cancelled: "bg-red-50 text-red-700 border-red-200",
-};
-
-function toDatetimeLocal(dateStr) {
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return "";
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function RouteStop({ color, label, address, pincode, area, last }) {
+  return (
+    <div className="relative flex gap-4">
+      <div className="flex flex-col items-center">
+        <span className={`mt-1 h-3 w-3 shrink-0 rounded-full ring-4 ${color}`} />
+        {!last && <span className="my-1 w-px flex-1 bg-slate-200" />}
+      </div>
+      <div className={last ? "" : "pb-6"}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+        <p className="mt-1 text-sm font-medium text-slate-900">{address || "—"}</p>
+        {(pincode || area) && <p className="mt-0.5 text-xs text-slate-500">{[area, pincode].filter(Boolean).join(" · ")}</p>}
+      </div>
+    </div>
+  );
 }
 
 export default function RescueDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
-  const [editingDate, setEditingDate] = useState(false);
-  const [dateValue, setDateValue] = useState("");
-  const [dateError, setDateError] = useState("");
+  const [viewer, setViewer] = useState(null);
+  const [draftDate, setDraftDate] = useState(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["rescue", id],
     queryFn: () => getRescue(id),
   });
 
-  const rawRescue = data?.data?.data;
-
-  // Normalize images: Sequelize raw+nest can return a single object instead of array
-  const rescue = rawRescue ? {
-    ...rawRescue,
-    images: Array.isArray(rawRescue.images) ? rawRescue.images : rawRescue.images?.id ? [rawRescue.images] : [],
-    persons: Array.isArray(rawRescue.persons) ? rawRescue.persons : rawRescue.persons?.id ? [rawRescue.persons] : [],
-  } : null;
+  const raw = data?.data?.data;
+  const rescue = raw ? { ...raw, images: asArray(raw.images), persons: asArray(raw.persons) } : null;
 
   const dateMut = useMutation({
     mutationFn: (rescue_date) => updateRescueDate(id, rescue_date),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["rescue", id] });
-      setEditingDate(false);
-      setDateError("");
+      queryClient.invalidateQueries({ queryKey: ["rescues"] });
+      toast.success("Rescue date updated");
     },
-    onError: (err) => setDateError(err.response?.data?.error?.message || "Failed to update date"),
+    onError: (err) => toast.error(getErrorMessage(err, "Failed to update date")),
   });
 
-  if (isLoading) return <div className="text-center py-12 text-slate-500">Loading...</div>;
-  if (error) return <div className="text-center py-12 text-red-500">Failed to load rescue</div>;
-  if (!rescue) return <div className="text-center py-12 text-slate-500">Rescue not found</div>;
+  if (isLoading) return <LoadingState label="Loading rescue…" />;
+  if (error || !rescue)
+    return (
+      <Card>
+        <EmptyState
+          icon={PawPrint}
+          title={error ? "Couldn't load this rescue" : "Rescue not found"}
+          description="It may have been removed, or you may not have access."
+          action={<Button variant="secondary" onClick={() => navigate("/rescues")}>Back to rescues</Button>}
+        />
+      </Card>
+    );
 
-  const startEditDate = () => {
-    setDateError("");
-    setDateValue(toDatetimeLocal(rescue.rescue_date));
-    setEditingDate(true);
-  };
-
-  const saveDate = () => {
-    if (!dateValue) return;
-    dateMut.mutate(new Date(dateValue).toISOString());
-  };
+  const media = [...rescue.images.filter((m) => m.media_type !== "video"), ...rescue.images.filter((m) => m.media_type === "video")];
+  const viewerItems = media.map((m) => ({ url: m.image_url, type: m.media_type === "video" ? "video" : "image" }));
+  const originalDate = toDatetimeLocal(rescue.rescue_date);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <button onClick={() => navigate(-1)} className="text-sm text-amber-600 hover:text-amber-700 font-medium inline-flex items-center gap-1.5">
-        <ArrowLeft size={16} /> Back
-      </button>
-
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 md:p-8 space-y-8">
-        <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-slate-900">Rescue #{rescue.id}</h1>
-          <span className={`text-sm px-3.5 py-1.5 rounded-full font-medium border ${statusColors[rescue.status] || ""}`}>
-            {rescue.status?.replace("_", " ")}
-          </span>
-        </div>
-
-        {/* Animal Info */}
-        <section>
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Animal</h2>
-          <p className="text-slate-900 font-semibold text-lg">{rescue.animal_type}</p>
-          {rescue.animal_description && <p className="text-sm text-slate-600 mt-1">{rescue.animal_description}</p>}
-        </section>
-
-        {/* Images */}
-        {rescue.images?.filter((m) => m.media_type !== "video").length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <Image size={14} /> Images
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {rescue.images.filter((m) => m.media_type !== "video").map((img, i) => (
-                <a key={i} href={img.image_url} target="_blank" rel="noopener noreferrer" className="block w-24 h-24 rounded-xl overflow-hidden border border-slate-200 hover:shadow-md transition-shadow">
-                  <img src={img.image_url} alt="" className="w-full h-full object-cover" />
-                </a>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Videos */}
-        {rescue.images?.filter((m) => m.media_type === "video").length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <Video size={14} /> Videos
-            </h2>
-            <div className="flex flex-wrap gap-4">
-              {rescue.images.filter((m) => m.media_type === "video").map((vid, i) => (
-                <div key={i} className="relative w-48 rounded-xl overflow-hidden border border-slate-200 bg-black">
-                  <video src={vid.image_url} controls className="w-full h-36 object-contain" preload="metadata" />
-                  <div className="absolute top-1 left-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-md flex items-center gap-1">
-                    <Play size={10} /> Video
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Info Provider */}
-        <section>
-          <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-            <User size={14} /> Info Provider
-          </h2>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div className="bg-slate-50 rounded-xl p-3">
-              <span className="text-slate-500 text-xs">Name</span>
-              <p className="text-slate-900 font-medium mt-0.5">{rescue.info_provider_name}</p>
-            </div>
-            <div className="bg-slate-50 rounded-xl p-3">
-              <span className="text-slate-500 text-xs">Number</span>
-              <p className="text-slate-900 font-medium mt-0.5">{rescue.info_provider_number}</p>
-            </div>
-          </div>
-        </section>
-
-        {/* Rescue Persons */}
-        {rescue.persons?.length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <Users size={14} /> Rescue Persons
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {rescue.persons.map((p) => (
-                <span key={p.id || p.user_id} className="inline-flex items-center gap-1.5 bg-amber-50 text-amber-700 text-sm px-3 py-1.5 rounded-full font-medium">
-                  {p.user?.full_name || p.full_name || `User #${p.user_id}`}
-                </span>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Addresses */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <section className="border border-slate-200 rounded-2xl p-5">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <MapPin size={14} /> From Address
-            </h2>
-            <p className="text-sm text-slate-900 font-medium">{rescue.from_address}</p>
-            {rescue.from_pincode && <p className="text-xs text-slate-500 mt-1.5">Pincode: {rescue.from_pincode}</p>}
-            {rescue.from_area && <p className="text-xs text-slate-500">Area: {rescue.from_area}</p>}
-          </section>
-          <section className="border border-slate-200 rounded-2xl p-5">
-            <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-              <MapPin size={14} /> To Address
-            </h2>
-            <p className="text-sm text-slate-900 font-medium">{rescue.to_address}</p>
-            {rescue.to_pincode && <p className="text-xs text-slate-500 mt-1.5">Pincode: {rescue.to_pincode}</p>}
-            {rescue.to_area && <p className="text-xs text-slate-500">Area: {rescue.to_area}</p>}
-          </section>
-        </div>
-
-        {/* Meta */}
-        <section className="border-t border-slate-100 pt-4 text-xs text-slate-400">
-          <div className="flex items-center justify-between">
-            {editingDate ? (
-              <div className="flex items-center gap-2">
-                <input
-                  type="datetime-local"
-                  value={dateValue}
-                  onChange={(e) => setDateValue(e.target.value)}
-                  className="border border-slate-200 rounded-lg px-2 py-1 text-xs focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none"
-                />
-                <button onClick={saveDate} disabled={dateMut.isPending} className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg transition-all disabled:opacity-50" title="Save">
-                  <Check size={14} />
-                </button>
-                <button onClick={() => setEditingDate(false)} className="p-1.5 text-slate-400 hover:bg-slate-50 rounded-lg transition-all" title="Cancel">
-                  <X size={14} />
-                </button>
-              </div>
-            ) : (
-              <span className="inline-flex items-center gap-1.5">
-                <Clock size={12} /> Rescue Date: {new Date(rescue.rescue_date).toLocaleString()}
-                <button onClick={startEditDate} className="p-1 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" title="Edit date">
-                  <Pencil size={12} />
-                </button>
-              </span>
+    <>
+      <PageHeader
+        back={{ onClick: () => navigate(-1), label: "Back" }}
+        title={`Rescue #${rescue.id}`}
+        meta={
+          <>
+            <RescueStatusBadge status={rescue.status} />
+            <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+              <PawPrint size={14} /> {rescue.animal_type}
+            </span>
+          </>
+        }
+        actions={
+          <DatePicker
+            withTime
+            clearable={false}
+            align="end"
+            value={draftDate ?? originalDate}
+            onChange={setDraftDate}
+            onClose={() => {
+              if (draftDate && draftDate !== originalDate) dateMut.mutate(new Date(draftDate).toISOString());
+              setDraftDate(null);
+            }}
+            renderTrigger={({ triggerProps }) => (
+              <Button {...triggerProps} variant="secondary" leftIcon={CalendarDays} rightIcon={Pencil} loading={dateMut.isPending}>
+                {formatDateTime(rescue.rescue_date)}
+              </Button>
             )}
-            {rescue.updatedAt && <span>Updated: {new Date(rescue.updatedAt).toLocaleString()}</span>}
-          </div>
-          {dateError && <p className="text-red-500 mt-1.5">{dateError}</p>}
-        </section>
+          />
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <CardHeader title="Photos & videos" icon={ImageIcon} description={`${media.length} file${media.length === 1 ? "" : "s"}`} />
+            <CardBody>
+              {media.length ? (
+                <div className="flex flex-wrap gap-3">
+                  {media.map((m, i) => (
+                    <MediaThumb key={m.id || i} src={m.image_url} type={m.media_type === "video" ? "video" : "image"} size="lg" onClick={() => setViewer(i)} />
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-slate-500">No media uploaded.</p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Route" icon={Route} />
+            <CardBody>
+              <RouteStop color="bg-emerald-500 ring-emerald-100" label="Pickup" address={rescue.from_address} pincode={rescue.from_pincode} area={rescue.from_area} />
+              <RouteStop color="bg-brand-600 ring-brand-100" label="Drop-off" address={rescue.to_address} pincode={rescue.to_pincode} area={rescue.to_area} last />
+            </CardBody>
+          </Card>
+
+          {rescue.animal_description && (
+            <Card>
+              <CardHeader title="Description" icon={FileText} />
+              <CardBody>
+                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{rescue.animal_description}</p>
+              </CardBody>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader title="Info provider" icon={Phone} />
+            <CardBody className="flex items-center gap-3">
+              <Avatar name={rescue.info_provider_name} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{rescue.info_provider_name}</p>
+                {rescue.info_provider_number && (
+                  <a href={`tel:${rescue.info_provider_number}`} className="text-sm tabular-nums text-brand-700 hover:underline">
+                    {rescue.info_provider_number}
+                  </a>
+                )}
+              </div>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Rescue team" icon={Users} description={rescue.persons.length ? `${rescue.persons.length} member${rescue.persons.length === 1 ? "" : "s"}` : undefined} />
+            <CardBody>
+              {rescue.persons.length ? (
+                <ul className="space-y-3">
+                  {rescue.persons.map((p) => {
+                    const name = p.user?.full_name || p.full_name || `User #${p.user_id}`;
+                    return (
+                      <li key={p.id || p.user_id} className="flex items-center gap-3">
+                        <Avatar name={name} src={p.user?.profile_pic} size="sm" />
+                        <span className="text-sm font-medium text-slate-800">{name}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-500">No team members assigned.</p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardBody>
+              <dl className="grid gap-4">
+                <DetailItem label="Rescue date" icon={CalendarDays}>{formatDateTime(rescue.rescue_date)}</DetailItem>
+                {rescue.updatedAt && <DetailItem label="Last updated" icon={Clock}>{formatDateTime(rescue.updatedAt)}</DetailItem>}
+              </dl>
+            </CardBody>
+          </Card>
+        </div>
       </div>
-    </div>
+
+      {viewer !== null && <MediaViewer items={viewerItems} index={viewer} onClose={() => setViewer(null)} />}
+    </>
   );
 }

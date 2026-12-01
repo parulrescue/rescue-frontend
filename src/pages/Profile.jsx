@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as Yup from "yup";
+import { AtSign, Camera, KeyRound, Mail, Phone, User } from "lucide-react";
 import { useAuthStore } from "../store/authStore";
 import { updateProfile, uploadAvatar } from "../api/user";
 import { changePassword } from "../api/auth";
-import { Camera, User, Lock, Eye, EyeOff } from "lucide-react";
+import { Alert, Avatar, Button, Card, CardBody, CardFooter, Field, Input, PageHeader, PasswordInput, Spinner, Tabs, toast } from "../components/ui";
+import { digitsOnly, getErrorMessage, yupErrors } from "../lib/format";
 
 const profileSchema = Yup.object({
   full_name: Yup.string().required("Full name is required").max(150),
@@ -14,51 +16,51 @@ const profileSchema = Yup.object({
     .max(13, "Maximum 13 digits"),
 });
 
+const tabs = [
+  { id: "profile", label: "Personal details", icon: User },
+  { id: "password", label: "Password", icon: KeyRound },
+];
+
 export default function Profile() {
   const user = useAuthStore((s) => s.user);
   const updateUser = useAuthStore((s) => s.updateUser);
   const [tab, setTab] = useState("profile");
+  const fileRef = useRef(null);
 
   // Profile form
   const [fullName, setFullName] = useState(user?.full_name || "");
   const [mobile, setMobile] = useState(user?.mobile_number || "");
-  const [profileMsg, setProfileMsg] = useState({ type: "", text: "" });
+  const [profileError, setProfileError] = useState("");
   const [profileLoading, setProfileLoading] = useState(false);
+  const [avatarLoading, setAvatarLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-
-  const digitsOnly = (v) => v.replace(/\D/g, "");
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrentPw, setShowCurrentPw] = useState(false);
-  const [showNewPw, setShowNewPw] = useState(false);
-  const [showConfirmPw, setShowConfirmPw] = useState(false);
-  const [pwMsg, setPwMsg] = useState({ type: "", text: "" });
+  const [pwError, setPwError] = useState("");
   const [pwLoading, setPwLoading] = useState(false);
+
+  const dirty = fullName !== (user?.full_name || "") || mobile !== (user?.mobile_number || "");
 
   const handleProfileSubmit = async (e) => {
     e.preventDefault();
-    setProfileMsg({ type: "", text: "" });
+    setProfileError("");
     setFieldErrors({});
     try {
       await profileSchema.validate({ full_name: fullName, mobile_number: mobile }, { abortEarly: false });
     } catch (err) {
-      if (err.inner) {
-        const errs = {};
-        err.inner.forEach((e) => { errs[e.path] = e.message; });
-        setFieldErrors(errs);
-      }
+      setFieldErrors(yupErrors(err));
       return;
     }
     setProfileLoading(true);
     try {
       const res = await updateProfile({ full_name: fullName, mobile_number: mobile });
       updateUser(res.data?.data || { full_name: fullName, mobile_number: mobile });
-      setProfileMsg({ type: "success", text: "Profile updated" });
+      toast.success("Profile updated");
     } catch (err) {
-      setProfileMsg({ type: "error", text: err.response?.data?.error?.message || "Update failed" });
+      setProfileError(getErrorMessage(err, "Update failed"));
     } finally {
       setProfileLoading(false);
     }
@@ -66,210 +68,146 @@ export default function Profile() {
 
   const handleAvatarChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setProfileMsg({ type: "error", text: "Only JPEG, PNG, WebP allowed" });
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setProfileMsg({ type: "error", text: "Max 5MB" });
-      return;
-    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return toast.error("Only JPEG, PNG or WebP images are allowed");
+    if (file.size > 5 * 1024 * 1024) return toast.error("Image must be 5 MB or smaller");
+    setAvatarLoading(true);
     try {
       const fd = new FormData();
       fd.append("avatar", file);
       const res = await uploadAvatar(fd);
       updateUser({ profile_pic: res.data?.data?.profile_pic });
-      setProfileMsg({ type: "success", text: "Avatar updated" });
+      toast.success("Profile photo updated");
     } catch (err) {
-      setProfileMsg({ type: "error", text: err.response?.data?.error?.message || "Upload failed" });
+      toast.error(getErrorMessage(err, "Upload failed"));
+    } finally {
+      setAvatarLoading(false);
     }
   };
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
-    setPwMsg({ type: "", text: "" });
-    if (newPassword !== confirmPassword) {
-      setPwMsg({ type: "error", text: "Passwords do not match" });
-      return;
-    }
-    if (newPassword.length < 6) {
-      setPwMsg({ type: "error", text: "Password must be at least 6 characters" });
-      return;
-    }
+    setPwError("");
+    if (newPassword !== confirmPassword) return setPwError("Passwords do not match");
+    if (newPassword.length < 6) return setPwError("Password must be at least 6 characters");
     setPwLoading(true);
     try {
       await changePassword({ current_password: currentPassword, new_password: newPassword, confirm_password: confirmPassword });
-      setPwMsg({ type: "success", text: "Password changed successfully" });
+      toast.success("Password changed");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      setPwMsg({ type: "error", text: err.response?.data?.error?.message || "Change failed" });
+      setPwError(getErrorMessage(err, "Change failed"));
     } finally {
       setPwLoading(false);
     }
   };
 
-  const tabs = [
-    { id: "profile", label: "Profile", icon: User },
-    { id: "password", label: "Change Password", icon: Lock },
-  ];
-
   return (
-    <div className="max-w-2xl mx-auto">
-      <h2 className="text-2xl font-bold text-slate-900 mb-6">My Profile</h2>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="My profile" description="Manage your personal details and password." />
 
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm">
-        {/* Tabs */}
-        <div className="flex border-b border-slate-100">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
-                tab === t.id
-                  ? "border-amber-600 text-amber-600"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <t.icon size={16} />
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="p-6 md:p-8">
-          {tab === "profile" && (
-            <>
-              {profileMsg.text && (
-                <div className={`mb-5 p-3.5 rounded-xl text-sm ${profileMsg.type === "success" ? "bg-amber-50 text-amber-700 border border-amber-100" : "bg-red-50 text-red-600 border border-red-100"}`}>
-                  {profileMsg.text}
-                </div>
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        {/* Identity card */}
+        <Card className="h-fit">
+          <CardBody className="flex flex-col items-center text-center">
+            <div className="relative">
+              <Avatar src={user?.profile_pic} name={user?.full_name} size="xl" className="h-24 w-24 text-3xl shadow-sm" />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={avatarLoading}
+                className="absolute bottom-0 right-0 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-brand-600 text-white shadow transition-colors hover:bg-brand-700 disabled:opacity-70"
+                aria-label="Change profile photo"
+                title="Change profile photo"
+              >
+                {avatarLoading ? <Spinner size={15} className="text-white" /> : <Camera size={15} />}
+              </button>
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} className="hidden" />
+            </div>
+            <p className="mt-4 text-base font-semibold text-slate-900">{user?.full_name}</p>
+            <p className="text-sm text-slate-500">@{user?.username}</p>
+            <div className="mt-5 w-full space-y-2.5 border-t border-slate-100 pt-5 text-left text-sm">
+              <p className="flex items-center gap-2.5 text-slate-600">
+                <Mail size={15} className="shrink-0 text-slate-400" />
+                <span className="truncate">{user?.email}</span>
+              </p>
+              {user?.mobile_number && (
+                <p className="flex items-center gap-2.5 text-slate-600">
+                  <Phone size={15} className="shrink-0 text-slate-400" />
+                  <span className="tabular-nums">{user.mobile_number}</span>
+                </p>
               )}
+            </div>
+          </CardBody>
+        </Card>
 
-              {/* Avatar */}
-              <div className="flex items-center gap-4 mb-8">
-                <div className="w-20 h-20 rounded-full bg-amber-100 overflow-hidden flex items-center justify-center text-amber-700 text-2xl font-bold border-2 border-white shadow-sm relative">
-                  {user?.profile_pic ? (
-                    <img src={user.profile_pic} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    user?.full_name?.[0]?.toUpperCase() || "?"
-                  )}
-                </div>
-                <label className="inline-flex items-center gap-2 text-sm text-amber-600 hover:text-amber-700 cursor-pointer font-medium">
-                  <Camera size={16} />
-                  Change avatar
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} className="hidden" />
-                </label>
-              </div>
+        {/* Forms */}
+        <Card>
+          <Tabs tabs={tabs} value={tab} onChange={setTab} className="px-3" />
 
-              <form onSubmit={handleProfileSubmit} className="space-y-5">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Full Name</label>
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all"
-                  />
-                  {fieldErrors.full_name && <p className="text-xs text-red-500 mt-1">{fieldErrors.full_name}</p>}
+          {tab === "profile" && (
+            <form onSubmit={handleProfileSubmit} noValidate>
+              <CardBody className="space-y-5">
+                {profileError && <Alert tone="danger">{profileError}</Alert>}
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Full name" required error={fieldErrors.full_name}>
+                    <Input leftIcon={User} value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                  </Field>
+                  <Field label="Mobile number" required error={fieldErrors.mobile_number}>
+                    <Input leftIcon={Phone} inputMode="numeric" value={mobile} onChange={(e) => setMobile(digitsOnly(e.target.value))} maxLength={13} />
+                  </Field>
+                  <Field label="Email" hint="Contact support to change your email">
+                    <Input leftIcon={Mail} value={user?.email || ""} disabled />
+                  </Field>
+                  <Field label="Username">
+                    <Input leftIcon={AtSign} value={user?.username || ""} disabled />
+                  </Field>
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Mobile Number</label>
-                  <input
-                    type="text"
-                    value={mobile}
-                    onChange={(e) => setMobile(digitsOnly(e.target.value))}
-                    maxLength={13}
-                    className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all"
-                  />
-                  {fieldErrors.mobile_number && <p className="text-xs text-red-500 mt-1">{fieldErrors.mobile_number}</p>}
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Email</label>
-                  <input type="email" value={user?.email || ""} disabled className="w-full border border-slate-100 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 text-slate-500" />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Username</label>
-                  <input type="text" value={user?.username || ""} disabled className="w-full border border-slate-100 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 text-slate-500" />
-                </div>
-                <button
-                  type="submit"
-                  disabled={profileLoading}
-                  className="bg-amber-600 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-50 transition-all shadow-lg shadow-amber-200"
+              </CardBody>
+              <CardFooter>
+                <Button
+                  variant="ghost"
+                  disabled={!dirty || profileLoading}
+                  onClick={() => {
+                    setFullName(user?.full_name || "");
+                    setMobile(user?.mobile_number || "");
+                    setFieldErrors({});
+                  }}
                 >
-                  {profileLoading ? "Saving..." : "Save Changes"}
-                </button>
-              </form>
-            </>
+                  Reset
+                </Button>
+                <Button type="submit" loading={profileLoading} disabled={!dirty}>
+                  Save changes
+                </Button>
+              </CardFooter>
+            </form>
           )}
 
           {tab === "password" && (
-            <>
-              {pwMsg.text && (
-                <div className={`mb-5 p-3.5 rounded-xl text-sm ${pwMsg.type === "success" ? "bg-amber-50 text-amber-700 border border-amber-100" : "bg-red-50 text-red-600 border border-red-100"}`}>
-                  {pwMsg.text}
-                </div>
-              )}
-              <form onSubmit={handlePasswordSubmit} className="space-y-5">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Current Password</label>
-                  <div className="relative">
-                    <input
-                      type={showCurrentPw ? "text" : "password"}
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      required
-                      className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 pr-10 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all"
-                    />
-                    <button type="button" onClick={() => setShowCurrentPw(!showCurrentPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
-                      {showCurrentPw ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">New Password</label>
-                  <div className="relative">
-                    <input
-                      type={showNewPw ? "text" : "password"}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      required
-                      minLength={6}
-                      className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 pr-10 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all"
-                    />
-                    <button type="button" onClick={() => setShowNewPw(!showNewPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
-                      {showNewPw ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-semibold text-slate-700">Confirm New Password</label>
-                  <div className="relative">
-                    <input
-                      type={showConfirmPw ? "text" : "password"}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      required
-                      className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 pr-10 text-sm focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all"
-                    />
-                    <button type="button" onClick={() => setShowConfirmPw(!showConfirmPw)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
-                      {showConfirmPw ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={pwLoading}
-                  className="bg-amber-600 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-amber-700 disabled:opacity-50 transition-all shadow-lg shadow-amber-200"
-                >
-                  {pwLoading ? "Changing..." : "Change Password"}
-                </button>
-              </form>
-            </>
+            <form onSubmit={handlePasswordSubmit}>
+              <CardBody className="max-w-md space-y-5">
+                {pwError && <Alert tone="danger">{pwError}</Alert>}
+                <Field label="Current password" required>
+                  <PasswordInput value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required autoComplete="current-password" />
+                </Field>
+                <Field label="New password" required hint="At least 6 characters">
+                  <PasswordInput value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} autoComplete="new-password" />
+                </Field>
+                <Field label="Confirm new password" required error={confirmPassword && newPassword !== confirmPassword ? "Passwords do not match" : undefined}>
+                  <PasswordInput value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required autoComplete="new-password" />
+                </Field>
+              </CardBody>
+              <CardFooter>
+                <Button type="submit" loading={pwLoading} leftIcon={KeyRound}>
+                  Update password
+                </Button>
+              </CardFooter>
+            </form>
           )}
-        </div>
+        </Card>
       </div>
     </div>
   );

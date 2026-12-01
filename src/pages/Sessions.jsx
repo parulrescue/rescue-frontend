@@ -1,67 +1,100 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Clock, Globe, LogOut, Monitor, ShieldCheck, Smartphone } from "lucide-react";
 import { getSessions, revokeSession } from "../api/auth";
-import { Monitor, Clock, Wifi, X } from "lucide-react";
+import { Button, Card, CardHeader, ConfirmDialog, EmptyState, LoadingState, PageHeader, toast } from "../components/ui";
+import { formatDateTime, getErrorMessage } from "../lib/format";
+
+const isMobile = (ua = "") => /android|iphone|ipad|mobile/i.test(ua);
 
 export default function Sessions() {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery({
-    queryKey: ["sessions"],
-    queryFn: getSessions,
-  });
+  const [target, setTarget] = useState(null);
+  const [error, setError] = useState("");
 
+  const { data, isLoading } = useQuery({ queryKey: ["sessions"], queryFn: getSessions });
   const sessions = data?.data?.data || [];
 
   const revokeMutation = useMutation({
     mutationFn: revokeSession,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sessions"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      setTarget(null);
+      toast.success("Session signed out");
+    },
+    onError: (err) => setError(getErrorMessage(err, "Failed to revoke session")),
   });
 
-  if (isLoading) return <div className="text-center py-12 text-slate-500">Loading...</div>;
-
   return (
-    <div className="max-w-2xl mx-auto">
-      <h2 className="text-2xl font-bold text-slate-900 mb-6">Active Sessions</h2>
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Active sessions" description="Devices currently signed in to your account. Sign out any you don't recognise." />
 
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-sm divide-y divide-slate-50">
-        {sessions.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3">
-              <Monitor size={24} className="text-slate-400" />
-            </div>
-            <p className="text-slate-500 text-sm">No active sessions</p>
-          </div>
+      <Card>
+        <CardHeader icon={ShieldCheck} title="Signed-in devices" description={!isLoading ? `${sessions.length} active session${sessions.length === 1 ? "" : "s"}` : undefined} />
+        {isLoading ? (
+          <LoadingState label="Loading sessions…" />
+        ) : sessions.length === 0 ? (
+          <EmptyState icon={Monitor} title="No active sessions" />
         ) : (
-          sessions.map((s) => (
-            <div key={s.id} className="px-6 py-5 flex items-center justify-between group hover:bg-slate-50 transition-colors">
-              <div className="flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 flex-shrink-0">
-                  <Monitor size={20} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    {s.device_info || "Unknown device"}
-                  </p>
-                  <div className="flex items-center gap-3 mt-1">
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                      <Wifi size={12} /> {s.ip_address || "—"}
+          <ul className="divide-y divide-slate-100">
+            {sessions.map((s) => {
+              const Icon = isMobile(s.device_info) ? Smartphone : Monitor;
+              return (
+                <li key={s.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center">
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                      <Icon size={19} />
                     </span>
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                      <Clock size={12} /> Expires: {new Date(s.expires_at).toLocaleString()}
-                    </span>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 break-words text-sm font-semibold text-slate-900" title={s.device_info}>
+                        {s.device_info || "Unknown device"}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Globe size={12} /> {s.ip_address || "Unknown IP"}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock size={12} /> Expires {formatDateTime(s.expires_at)}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <button
-                onClick={() => revokeMutation.mutate(s.id)}
-                disabled={revokeMutation.isPending}
-                className="inline-flex items-center gap-1 text-sm text-red-600 hover:text-red-700 font-medium disabled:opacity-50 opacity-0 group-hover:opacity-100 transition-opacity"
-              >
-                <X size={16} /> Revoke
-              </button>
-            </div>
-          ))
+                  <Button
+                    variant="danger-soft"
+                    size="sm"
+                    leftIcon={LogOut}
+                    onClick={() => {
+                      setError("");
+                      setTarget(s);
+                    }}
+                    className="self-start sm:self-center"
+                  >
+                    Sign out
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </div>
+      </Card>
+
+      <ConfirmDialog
+        open={!!target}
+        onClose={() => setTarget(null)}
+        onConfirm={() => revokeMutation.mutate(target.id)}
+        tone="warning"
+        irreversible={false}
+        title="Sign out this device?"
+        description={
+          <>
+            <span className="font-medium text-slate-800">{target?.device_info || "This device"}</span> will need to sign in again. If it&apos;s the device
+            you&apos;re using now, you&apos;ll be signed out.
+          </>
+        }
+        confirmLabel="Sign out device"
+        loading={revokeMutation.isPending}
+        error={error}
+      />
     </div>
   );
 }

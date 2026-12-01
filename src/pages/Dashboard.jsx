@@ -1,114 +1,148 @@
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, CheckCircle2, ClipboardList, Clock, Monitor, Plus, Truck, UserRound } from "lucide-react";
 import { getRescues } from "../api/rescue";
 import { useAuthStore } from "../store/authStore";
-import { Link } from "react-router-dom";
-import { ClipboardList, PlusCircle, User, ArrowUpRight } from "lucide-react";
+import { RescueStatusBadge } from "../components/RescueStatus";
+import { Avatar, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, StatCard } from "../components/ui";
+import { formatDate, formatTime } from "../lib/format";
 
-const statusColors = {
-  pending: "bg-amber-50 text-amber-700",
-  in_progress: "bg-blue-50 text-blue-700",
-  completed: "bg-green-50 text-green-700",
-  cancelled: "bg-red-50 text-red-700",
+/** Total count for one status (uses the list endpoint with limit=1 and reads pagination.total). */
+function useRescueCount(status) {
+  const params = { page: 1, limit: 1, ...(status ? { status } : {}) };
+  const { data, isLoading } = useQuery({
+    queryKey: ["rescues", params],
+    queryFn: () => getRescues(params),
+  });
+  return { count: data?.data?.pagination?.total ?? 0, isLoading };
+}
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 };
 
 export default function Dashboard() {
   const user = useAuthStore((s) => s.user);
-  const { data } = useQuery({
-    queryKey: ["rescues", { page: 1, limit: 5 }],
-    queryFn: () => getRescues({ page: 1, limit: 5 }),
-  });
+  const firstName = (user?.full_name || "there").split(" ")[0];
 
+  const recentParams = { page: 1, limit: 6 };
+  const { data, isLoading } = useQuery({
+    queryKey: ["rescues", recentParams],
+    queryFn: () => getRescues(recentParams),
+  });
   const rescues = data?.data?.data || [];
-  const total = data?.data?.pagination?.total || 0;
+
+  const total = useRescueCount();
+  const pending = useRescueCount("pending");
+  const inProgress = useRescueCount("in_progress");
+  const completed = useRescueCount("completed");
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">Welcome back, {user?.full_name || "User"}</h2>
-        <p className="text-slate-500">Here's what's happening with your animal rescues.</p>
+    <>
+      <PageHeader
+        title={`${greeting()}, ${firstName}`}
+        description="Here's an overview of the rescues you're involved in."
+        actions={
+          <Button as={Link} to="/rescues/new" leftIcon={Plus}>
+            Report a rescue
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard label="Total rescues" value={total.count} icon={ClipboardList} tone="brand" loading={total.isLoading} hint="All time" to="/rescues" />
+        <StatCard label="Pending" value={pending.count} icon={Clock} tone="warning" loading={pending.isLoading} hint="Waiting for action" />
+        <StatCard label="In progress" value={inProgress.count} icon={Truck} tone="info" loading={inProgress.isLoading} hint="On the way" />
+        <StatCard label="Completed" value={completed.count} icon={CheckCircle2} tone="success" loading={completed.isLoading} hint="Safely delivered" />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Total Rescues Card */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between mb-4">
-            <div className="p-3 rounded-2xl bg-amber-500 text-white">
-              <ClipboardList size={24} />
-            </div>
-            <div className="flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-full text-amber-600 bg-amber-50">
-              <ArrowUpRight size={14} />
-              Active
-            </div>
-          </div>
-          <div className="text-slate-500 text-sm font-medium">Total Rescues</div>
-          <div className="text-3xl font-bold text-slate-900 mt-1">{total}</div>
-        </div>
-
-        {/* Quick Action Card */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between mb-4">
-            <div className="p-3 rounded-2xl bg-blue-500 text-white">
-              <PlusCircle size={24} />
-            </div>
-          </div>
-          <div className="text-slate-500 text-sm font-medium">Quick Action</div>
-          <Link
-            to="/rescues/new"
-            className="mt-3 inline-flex items-center gap-2 bg-amber-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-amber-700 transition-all shadow-lg shadow-amber-200"
-          >
-            <PlusCircle size={16} /> Create Rescue
-          </Link>
-        </div>
-
-        {/* Account Card */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between mb-4">
-            <div className="p-3 rounded-2xl bg-indigo-500 text-white">
-              <User size={24} />
-            </div>
-          </div>
-          <div className="text-slate-500 text-sm font-medium">Account</div>
-          <p className="text-sm text-slate-900 mt-2 font-medium">{user?.email}</p>
-          <p className="text-sm text-slate-500">{user?.username}</p>
-        </div>
-      </div>
-
-      {/* Recent Rescues */}
-      <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-lg font-bold text-slate-900">Recent Rescues</h3>
-          <Link to="/rescues" className="text-sm text-amber-600 hover:text-amber-700 font-medium">View all</Link>
-        </div>
-        {rescues.length === 0 ? (
-          <div className="text-center py-8">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3">
-              <ClipboardList size={24} className="text-slate-400" />
-            </div>
-            <p className="text-slate-500 text-sm">No rescues yet</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {rescues.map((r) => (
-              <Link key={r.id} to={`/rescues/${r.id}`} className="flex items-center justify-between hover:bg-slate-50 -mx-3 px-3 py-2 rounded-xl transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 flex-shrink-0 flex items-center justify-center text-slate-400">
-                    <ClipboardList size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm text-slate-900">
-                      <span className="font-bold">#{r.id}</span> — {r.animal_type}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-0.5">{new Date(r.rescue_date).toLocaleDateString()}</p>
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Recent rescues"
+            description="The latest cases logged"
+            actions={
+              <Button as={Link} to="/rescues" variant="ghost" size="sm" rightIcon={ArrowRight}>
+                View all
+              </Button>
+            }
+          />
+          {isLoading ? (
+            <div className="divide-y divide-slate-100">
+              {Array.from({ length: 4 }, (_, i) => (
+                <div key={i} className="flex items-center gap-3 px-5 py-4">
+                  <Skeleton className="h-10 w-10 rounded-lg" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-24" />
                   </div>
                 </div>
-                <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${statusColors[r.status] || ""}`}>
-                  {r.status?.replace("_", " ")}
-                </span>
+              ))}
+            </div>
+          ) : rescues.length === 0 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title="No rescues yet"
+              description="When you report a rescue it will show up here."
+              action={
+                <Button as={Link} to="/rescues/new" size="sm" leftIcon={Plus}>
+                  Report your first rescue
+                </Button>
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {rescues.map((r) => (
+                <li key={r.id}>
+                  <Link to={`/rescues/${r.id}`} className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-slate-50">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-bold text-slate-600">#{r.id}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-slate-900">{r.animal_type}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {formatDate(r.rescue_date)} · {formatTime(r.rescue_date)}
+                        {r.from_area ? ` · ${r.from_area}` : ""}
+                      </p>
+                    </div>
+                    <RescueStatusBadge status={r.status} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <div className="flex items-center gap-4 p-5">
+              <Avatar src={user?.profile_pic} name={user?.full_name} size="lg" />
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-slate-900">{user?.full_name}</p>
+                <p className="truncate text-sm text-slate-500">{user?.email}</p>
+                {user?.username && <p className="truncate text-xs text-slate-400">@{user.username}</p>}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 border-t border-slate-100 text-sm">
+              <Link to="/profile" className="flex items-center justify-center gap-2 py-3 font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                <UserRound size={16} /> Profile
               </Link>
-            ))}
-          </div>
-        )}
+              <Link to="/sessions" className="flex items-center justify-center gap-2 border-l border-slate-100 py-3 font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                <Monitor size={16} /> Sessions
+              </Link>
+            </div>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <div className="bg-gradient-to-br from-brand-600 to-brand-800 p-5 text-white">
+              <p className="text-sm font-medium text-brand-100">Found an animal in need?</p>
+              <p className="mt-1 text-lg font-bold leading-snug">Log it now so the team can respond quickly.</p>
+              <Button as={Link} to="/rescues/new" variant="secondary" size="sm" leftIcon={Plus} className="mt-4">
+                New rescue
+              </Button>
+            </div>
+          </Card>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
