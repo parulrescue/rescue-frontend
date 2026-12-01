@@ -2,10 +2,9 @@ import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { resetPassword } from "../api/auth";
 import { Lock, ArrowLeft, CheckCircle2, AlertTriangle, Eye, EyeOff } from "lucide-react";
-import { useLogo, fallbackToDefaultLogo } from "../hooks/useLogo";
+import Logo from "../components/Logo";
 
 export default function ResetPassword() {
-  const logo = useLogo();
   const [params] = useSearchParams();
   const token = params.get("token") || "";
   const [password, setPassword] = useState("");
@@ -62,7 +61,7 @@ export default function ResetPassword() {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
+          <Logo className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
           <h1 className="text-2xl font-bold text-slate-900">Reset Password</h1>
         </div>
 

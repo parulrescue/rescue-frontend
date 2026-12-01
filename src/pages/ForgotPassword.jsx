@@ -2,10 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { forgotPassword } from "../api/auth";
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
-import { useLogo, fallbackToDefaultLogo } from "../hooks/useLogo";
+import Logo from "../components/Logo";
 
 export default function ForgotPassword() {
-  const logo = useLogo();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -29,7 +28,7 @@ export default function ForgotPassword() {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
+          <Logo className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
           <h1 className="text-2xl font-bold text-slate-900">Forgot Password</h1>
           <p className="text-slate-500 mt-1">Enter your email to receive a reset link</p>
         </div>

@@ -3,10 +3,9 @@ import { useNavigate, Link } from "react-router-dom";
 import { login } from "../api/auth";
 import { useAuthStore } from "../store/authStore";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import { useLogo, fallbackToDefaultLogo } from "../hooks/useLogo";
+import Logo from "../components/Logo";
 
 export default function Login() {
-  const logo = useLogo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -35,7 +34,7 @@ export default function Login() {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
+          <Logo className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
           <h1 className="text-2xl font-bold text-slate-900">Welcome back!</h1>
           <p className="text-slate-500 mt-1">Sign in to your account</p>
         </div>

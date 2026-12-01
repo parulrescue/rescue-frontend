@@ -4,7 +4,7 @@ import * as Yup from "yup";
 import { signupRequestOtp, signupResendOtp, signupVerifyOtp } from "../api/auth";
 import { useAuthStore } from "../store/authStore";
 import { User, Mail, Lock, Eye, EyeOff, Phone, AtSign, KeyRound, ArrowLeft, ShieldCheck } from "lucide-react";
-import { useLogo, fallbackToDefaultLogo } from "../hooks/useLogo";
+import Logo from "../components/Logo";
 
 const signupSchema = Yup.object({
   full_name: Yup.string().required("Full name is required").max(150),
@@ -25,7 +25,6 @@ const signupSchema = Yup.object({
 const inputBase = "w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all text-sm";
 
 export default function Signup() {
-  const logo = useLogo();
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
   const [step, setStep] = useState("details");
@@ -144,7 +143,7 @@ export default function Signup() {
     <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={logo} onError={fallbackToDefaultLogo} alt="Logo" className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
+          <Logo className="w-24 h-24 rounded-2xl shadow-lg shadow-amber-200 mb-4 mx-auto object-cover" />
           <h1 className="text-2xl font-bold text-slate-900">
             {step === "details" ? "Create your account" : "Verify your email"}
           </h1>
